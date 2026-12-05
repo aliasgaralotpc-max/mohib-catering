@@ -46,6 +46,8 @@ const getSettings = () => Object.fromEntries(db.prepare('SELECT * FROM settings'
 
 // ---- helpers ----
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const STATIC = new Set(['/index.html', '/admin.html', '/app.js', '/style.css']);
+const PUB = fs.existsSync(path.join(__dirname, 'public', 'index.html')) ? path.join(__dirname, 'public') : __dirname; // works with or without a public folder
 const sessions = new Map(), attempts = new Map();
 const send = (res, code, obj, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...headers }); res.end(JSON.stringify(obj)); };
 const body = (req, limit = 6e6) => new Promise((ok, no) => { let b = '', n = 0; req.on('data', c => { n += c.length; if (n > limit) { no(new Error('Too large')); req.destroy(); } else b += c; }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch { no(new Error('Bad JSON')); } }); });
@@ -161,7 +163,8 @@ http.createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     let f = url.pathname === '/' ? '/index.html' : url.pathname === '/admin' ? '/admin.html' : decodeURIComponent(url.pathname);
-    const base = f.startsWith('/uploads/') ? UPLOADS : path.join(__dirname, 'public');
+    if (!f.startsWith('/uploads/') && !STATIC.has(f)) { res.writeHead(404); return res.end('Not found'); }
+    const base = f.startsWith('/uploads/') ? UPLOADS : PUB;
     const file = path.normalize(path.join(base, f.startsWith('/uploads/') ? f.slice(9) : f));
     if (!file.startsWith(base) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': f.startsWith('/uploads/') ? 'public, max-age=604800' : 'no-cache' });
