@@ -60,14 +60,14 @@ function renderCart() {
     <label>Mobile number</label><input name="phone" type="tel" inputmode="numeric" maxlength="13" required autocomplete="tel" value="${v('phone')}">
     <label>Order type</label><select name="type"><option>Delivery</option><option>Pickup</option><option>Event Catering</option></select>
     <label id="addrL">Delivery address</label><textarea name="address" rows="2" autocomplete="street-address">${v('address')}</textarea>
-    <div id="dateBox" hidden><label>Event date</label><input name="date" type="date" min="${new Date().toISOString().slice(0, 10)}"></div>
+    <div id="dateBox"><label id="dateL">Date needed (optional)</label><input name="date" type="date" min="${new Date().toISOString().slice(0, 10)}"></div>
     <label>Special instructions (optional)</label><textarea name="notes" rows="2">${v('notes')}</textarea>
     <div id="msg"></div><button class="btn" id="place">Place Order on WhatsApp</button></form>`;
   if (keep) { $('#co [name=type]').value = keep.get('type'); $('#co [name=date]').value = keep.get('date') || ''; }
   $('#co [name=type]').onchange = typeChange; typeChange(); $('#co').onsubmit = place;
 }
 function typeChange() {
-  const t = $('#co [name=type]').value; $('#dateBox').hidden = t !== 'Event Catering'; $('#addrL').hidden = $('#co [name=address]').hidden = t === 'Pickup';
+  const t = $('#co [name=type]').value; $('#dateL').textContent = t === 'Event Catering' ? 'Event date (required)' : 'Date needed (optional)'; $('#addrL').hidden = $('#co [name=address]').hidden = t === 'Pickup';
   const s = subtotal(), f = fee(t), tot = s + f;
   $('#sum').innerHTML = `<div><span>Subtotal</span><span>${money(s)}</span></div>${t === 'Delivery' ? `<div><span>Delivery charge</span><span>${f ? money(f) : 'FREE'}</span></div>` : ''}<div class="g"><span>Grand Total</span><span>${money(tot)}</span></div>`;
 }

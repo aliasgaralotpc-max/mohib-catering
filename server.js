@@ -77,7 +77,8 @@ function buildOrder(b) {
   if (!type) throw new Error('Choose an order type');
   if (type !== 'Pickup' && !address) throw new Error('Please enter the address');
   const date = str(b.date, 20);
-  if (type === 'Event Catering' && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Please choose the event date');
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid date');
+  if (type === 'Event Catering' && !date) throw new Error('Please choose the event date');
   if (!Array.isArray(b.cart) || !b.cart.length) throw new Error('Your cart is empty');
   const lines = []; let subtotal = 0;
   for (const c of b.cart.slice(0, 60)) {
@@ -90,14 +91,18 @@ function buildOrder(b) {
   const notes = str(b.notes, 500);
   const id = db.prepare('INSERT INTO orders (name,phone,address,type,event_date,notes,subtotal,charges,total,details) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .run(name, phone, address, type, date, notes, subtotal, charges, total, JSON.stringify(lines)).lastInsertRowid;
-  let m = `*New Order #${id} - ${S.business_name}*\n\n*Customer:* ${name}\n*Phone:* ${phone}\n*Order Type:* ${type}\n`;
-  if (type !== 'Pickup') m += `*Address:* ${address}\n`;
-  if (date) m += `*Event Date:* ${date}\n`;
-  m += `\n*Items*\n` + lines.map((l, i) => `${i + 1}. ${l.name}${l.unit ? ' (' + l.unit + ')' : ''}\n    ${money(l.price)} x ${l.qty} = ${money(l.total)}`).join('\n');
-  m += `\n\n*Subtotal:* ${money(subtotal)}\n`;
+  const orderDate = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+  const LINE = '--------------------------';
+  let m = `*NEW ORDER #${id}*\n*${S.business_name}*\n${LINE}\n\n*Order Date:* ${orderDate}\n\n`;
+  m += `*CUSTOMER DETAILS*\n*Name:* ${name}\n*Phone:* ${phone}\n*Order Type:* ${type}\n`;
+  m += `*Address:* ${address || 'Not required (Pickup)'}\n`;
+  if (date) m += `*${type === 'Event Catering' ? 'Event Date' : 'Required Date'}:* ${date}\n`;
+  m += `\n${LINE}\n*ORDER ITEMS*\n\n`;
+  m += lines.map((l, i) => `${i + 1}. *${l.name}*${l.unit ? ' (' + l.unit + ')' : ''}\n     ${money(l.price)} x ${l.qty} = *${money(l.total)}*`).join('\n\n');
+  m += `\n\n${LINE}\n*Subtotal:* ${money(subtotal)}\n`;
   if (type === 'Delivery') m += `*Delivery Charge:* ${charges ? money(charges) : 'FREE'}\n`;
-  m += `*GRAND TOTAL: ${money(total)}*\n`;
-  if (notes) m += `\n*Special Instructions:* ${notes}\n`;
+  m += `*GRAND TOTAL: ${money(total)}*\n${LINE}\n`;
+  if (notes) m += `\n*Special Instructions:*\n${notes}\n`;
   return { id, total, wa: `https://wa.me/${S.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(m)}` };
 }
 
