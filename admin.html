@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Admin – Mohib Cattering</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;background:#f3f1ea;color:#1d1a16}
+header{background:#0e3b2e;color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}header b{margin-right:auto;font-size:1.1rem}
+.tabs button{background:none;border:0;color:#cfe3da;padding:8px 12px;cursor:pointer;font:600 .95rem inherit;border-radius:8px}.tabs button.on{background:#f0a500;color:#0e3b2e}
+main{max-width:1000px;margin:auto;padding:16px}.box{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px #0001}
+input,select,textarea{width:100%;padding:9px;border:1.5px solid #ddd6c4;border-radius:8px;font:inherit}label{font-weight:600;font-size:.85rem;display:block;margin:10px 0 3px}
+button.b{background:#0e3b2e;color:#fff;border:0;padding:9px 16px;border-radius:8px;cursor:pointer;font-weight:600}button.b.red{background:#b3261e}button.b.g{background:#6b665d}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px}.item{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #eee;flex-wrap:wrap}
+.item img,.item .ph{width:60px;height:60px;border-radius:8px;object-fit:cover;background:#ffe9b0;display:grid;place-items:center;font-size:1.8rem}.item .info{flex:1;min-width:160px}
+.off{opacity:.55}.err{color:#b3261e;margin:8px 0}.ok{color:#146c2e}.login{max-width:340px;margin:12vh auto}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #eee;text-align:left;vertical-align:top;font-size:.9rem}
+.sw{display:flex;align-items:center;gap:6px;font-weight:600}.sw input{width:auto}.hint{color:#6b665d;font-size:.82rem}
+</style></head><body><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tab='items',D={categories:[],items:[],settings:{}},editing=null,flash='';
+async function api(p,m='GET',b){const r=await fetch('/api/admin/'+p,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));
+ if(r.status===401&&p!=='login'){login();throw new Error('Please log in');}if(!r.ok)throw new Error(j.error||'Error');return j}
+function login(msg=''){$('#app').innerHTML=`<div class="box login"><h2>Admin Login</h2><form id="lf"><label>Password</label><input type="password" id="pw" autofocus><div class="err">${esc(msg)}</div><button class="b" style="width:100%">Log in</button></form></div>`;
+ $('#lf').onsubmit=async e=>{e.preventDefault();try{await api('login','POST',{password:$('#pw').value});boot()}catch(x){login(x.message)}}}
+async function boot(){try{await api('me');const m=await(await fetch('/api/menu')).json();D=m;render()}catch{login()}}
+async function act(fn,okMsg){try{await fn();flash=okMsg||'Saved ✓';editing=null;const m=await(await fetch('/api/menu')).json();D=m;render();setTimeout(()=>{flash='';const f=$('#flash');if(f)f.textContent=''},2500)}catch(e){alert(e.message)}}
+function render(){$('#app').innerHTML=`<header><b>🍽️ ${esc(D.settings.business_name)} – Admin</b><div class="tabs">${['items','categories','orders','settings'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';editing=null;render()">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div>
+<a href="/" target="_blank" style="color:#fff">View site</a><button class="b g" onclick="api('logout','POST').then(()=>login())">Log out</button></header><main><div id="flash" class="ok">${flash}</div>${{items:itemsV,categories:catsV,orders:ordersV,settings:setV}[tab]()}</main>`;if(tab=='orders')loadOrders()}
+function itemsV(){return (editing!==null?form():`<button class="b" onclick="editing={};render()">+ Add new item</button>`)+D.categories.map(c=>`<div class="box"><h3>${esc(c.name)}</h3>${D.items.filter(i=>i.category_id==c.id).map(i=>`<div class="item ${i.available?'':'off'}">${i.image?`<img src="${esc(i.image)}">`:`<div class="ph">${esc(i.emoji)}</div>`}<div class="info"><b>${esc(i.name)}</b><br><span class="hint">₹${i.price} ${esc(i.unit)} · ${esc(i.description)}</span></div>
+ <label class="sw"><input type="checkbox" ${i.available?'checked':''} onchange="act(()=>api('items/${i.id}','PUT',{...D.items.find(x=>x.id==${i.id}),available:this.checked}))">Available</label>
+ <button class="b g" onclick="editing=D.items.find(x=>x.id==${i.id});render();scrollTo(0,0)">Edit</button><button class="b red" onclick="confirm('Delete this item?')&&act(()=>api('items/${i.id}','DELETE'),'Deleted ✓')">Delete</button></div>`).join('')||'<p class="hint">No items yet.</p>'}</div>`).join('')}
+function form(){const i=editing;return `<div class="box"><h3>${i.id?'Edit':'Add'} item</h3><form onsubmit="saveItem(event)"><div class="row">
+<div><label>Name</label><input name="name" required value="${esc(i.name)}"></div>
+<div><label>Category</label><select name="category_id">${D.categories.map(c=>`<option value="${c.id}" ${c.id==i.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+<div><label>Price (₹)</label><input name="price" type="number" min="0" step="any" required value="${i.price??''}"></div>
+<div><label>Old price (₹) – optional, shows as offer</label><input name="old_price" type="number" min="0" step="any" value="${i.old_price??''}"></div>
+<div><label>Unit (e.g. per plate)</label><input name="unit" value="${esc(i.unit)}"></div><div><label>Emoji (shown if no photo)</label><input name="emoji" maxlength="4" value="${esc(i.emoji||'🍽️')}"></div></div>
+<label>Description</label><textarea name="description" rows="2">${esc(i.description)}</textarea><label>Photo (JPG/PNG/WEBP, max 4 MB)</label><input type="file" name="file" accept="image/png,image/jpeg,image/webp">
+${i.image?`<p class="hint">Current photo kept unless you choose a new one. <label class="sw" style="display:inline-flex"><input type="checkbox" name="rmimg">Remove photo</label></p>`:''}
+<label class="sw"><input type="checkbox" name="available" ${i.available!==0?'checked':''}>Available to order</label><p><button class="b">Save</button> <button type="button" class="b g" onclick="editing=null;render()">Cancel</button></p></form></div>`}
+async function saveItem(e){e.preventDefault();const f=e.target,fd=new FormData(f),b=Object.fromEntries(fd);b.available=f.available.checked;b.image=editing.image||'';if(f.rmimg?.checked)b.image='';delete b.file;
+ const file=f.file.files[0];if(file){if(file.size>4e6)return alert('Image must be under 4 MB');b.image_data=await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(file)})}
+ act(()=>editing.id?api('items/'+editing.id,'PUT',b):api('items','POST',b))}
+function catsV(){return `<div class="box"><form onsubmit="event.preventDefault();act(()=>api('categories','POST',{name:this.n.value}))" style="display:flex;gap:8px"><input name="n" placeholder="New category name" required><button class="b">Add</button></form></div>
+<div class="box">${D.categories.map(c=>`<div class="item"><div class="info"><b>${esc(c.name)}</b> <span class="hint">${D.items.filter(i=>i.category_id==c.id).length} items</span></div><button class="b g" onclick="const n=prompt('Rename category',${esc(JSON.stringify(c.name)).replace(/&quot;/g,'&quot;')});n&&act(()=>api('categories/${c.id}','PUT',{name:n}))">Rename</button>
+<button class="b red" onclick="confirm('Delete this category AND all its items?')&&act(()=>api('categories/${c.id}','DELETE'),'Deleted ✓')">Delete</button></div>`).join('')}</div>`}
+function setV(){const s=D.settings,F=[['business_name','Business name'],['tagline','Tagline'],['whatsapp','WhatsApp number with country code, digits only (e.g. 917566290053)'],['phone','Phone number'],['address','Address'],['delivery_fee','Delivery fee (₹)'],['free_delivery_above','Free delivery above (₹)'],['offer_text','Offer banner text']];
+ return `<div class="box"><form onsubmit="event.preventDefault();act(()=>api('settings','PUT',Object.fromEntries(new FormData(this))))">${F.map(([k,l])=>`<label>${l}</label><input name="${k}" value="${esc(s[k])}">`).join('')}<p><button class="b">Save settings</button></p></form></div>`}
+function ordersV(){return '<div class="box" id="ob">Loading…</div>'}
+async function loadOrders(){try{const o=await api('orders');$('#ob').innerHTML=o.length?`<table><tr><th>#</th><th>Customer</th><th>Order</th><th>Total</th><th>Status</th></tr>${o.map(r=>`<tr><td>${r.id}<br><span class="hint">${esc(r.created)}</span></td><td><b>${esc(r.name)}</b><br><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a><br>${esc(r.type)} ${esc(r.event_date)}<br><span class="hint">${esc(r.address)}</span></td>
+<td>${JSON.parse(r.details).map(l=>`${l.qty}× ${esc(l.name)}`).join('<br>')}${r.notes?`<br><i>“${esc(r.notes)}”</i>`:''}</td><td>₹${r.total}</td><td><select onchange="api('orders/${r.id}','PUT',{status:this.value})">${['New','Confirmed','Delivered','Cancelled'].map(s=>`<option ${s==r.status?'selected':''}>${s}</option>`).join('')}</select></td></tr>`).join('')}</table>`:'No orders yet.'}catch(e){}}
+boot();
+</script></body></html>
