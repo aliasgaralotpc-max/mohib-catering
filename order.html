@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Order Food – Mohib Cattering</title>
+<link rel="icon" href="/logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/order.css"></head><body>
+<header class="bar"><a class="back" href="/" aria-label="Back to home">←</a><div class="ttl"><b id="biz">Mohib Cattering</b><small>Order online · Confirm on WhatsApp</small></div><a class="hwa" id="hwa" href="#" target="_blank" rel="noopener" aria-label="WhatsApp">Chat</a></header>
+<div class="sticky"><input id="search" type="search" placeholder="Search dishes…" aria-label="Search dishes"><div class="chips" id="chips"></div></div>
+<p class="offerline" id="offerText" hidden></p>
+<main id="menuBody"><div class="state" id="loading">Loading menu…</div></main>
+
+<button class="pill" id="pill" aria-label="View cart" hidden>
+  <span class="bagwrap"><svg viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7zm3 0a3 3 0 0 1 6 0" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><i id="pcount">0</i></span>
+  <span class="thumbs" id="thumbs"></span>
+  <span class="ptxt"><b id="plabel">1 item</b><small id="ptotal">₹0</small></span><span class="pgo">View Cart ›</span></button>
+
+<div class="scrim" id="scrim"></div>
+<aside class="sheet" id="sheet" aria-hidden="true"><div class="sh"><h3>Your Cart</h3><button id="closeCart" aria-label="Close">✕</button></div><div id="cartBody"></div></aside>
+<div class="toast" id="toast" role="status"></div>
+<script src="/order.js"></script></body></html>
