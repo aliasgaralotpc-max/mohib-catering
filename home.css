@@ -29,3 +29,7 @@ footer{text-align:center;padding:34px 18px 60px;background:#0b0d0f;color:var(--m
 @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @media(max-width:720px){.actions{grid-template-columns:1fr 1fr}.strip{grid-template-columns:1fr}.gg{grid-template-columns:1fr 1fr}.act{padding:18px 8px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.logo-line{display:flex;align-items:center;justify-content:center;gap:clamp(8px,3.5vw,34px)}
+.art{width:clamp(70px,21vw,150px);height:auto;flex:none;fill:none;stroke:#fff;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;opacity:.72;animation:bob 8s ease-in-out infinite}
+.art:last-child{animation-delay:-4s}@keyframes bob{50%{transform:translateY(-6px) rotate(2deg)}}
