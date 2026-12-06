@@ -32,7 +32,7 @@ const all = async (sql, args) => (await q(sql, args)).rows;
 
 const defaults = { business_name: 'Mohib Catering', tagline: 'Fresh, flavourful food for every occasion',
   whatsapp: '917566290053', phone: '7566290053', address: 'Indore, Madhya Pradesh', delivery_fee: '50', free_delivery_above: '1500',
-  cutlery_fee: '50', half_kg_extra: '25', about_text: 'Mohib Catering prepares fresh, flavourful food for weddings, parties, corporate events and everyday meals. Every dish is cooked to order in our professional kitchen with quality ingredients and delivered on time, so you can enjoy your occasion without worry.', instagram: 'https://www.instagram.com/mohib_catering53', logo: '', hero: '', offer_text: 'Free delivery on orders above ₹1500 · Book 100+ guests and get a free dessert counter' };
+  cutlery_fee: '50', msg_thali: '{no}. *{name}* (per thali)\n{items}\n     {price} x {qty} = *{total}*', msg_item: '{no}. *{name}*{unit}\n     {line}', msg_template: '*NEW ORDER #{order_no}*\n*{business}*\n--------------------------\n\n*CUSTOMER DETAILS*\n\n*Name:* {name}\n\n*Phone:* {phone}\n\n*Order Type:* {order_type}\n\n*Address:* {address}\n\n*Location:* {location}\n\n*Required Date:* {required_date}\n\n--------------------------\n*ORDER ITEMS*\n\n{items}\n\n--------------------------\n*Subtotal:* {subtotal}\n*Crockery/Cutlery:* {cutlery}\n*Delivery Charge:* {delivery}\n*GRAND TOTAL: {total}*\n--------------------------\n\n*Special Instructions:* {notes}\n\n_This is an estimated bill, and your order has not yet been confirmed. Please wait for the caterer to review and confirm your order and provide the final billing details. You will receive confirmation once the caterer approves your order._', half_kg_extra: '25', about_text: 'Mohib Catering prepares fresh, flavourful food for weddings, parties, corporate events and everyday meals. Every dish is cooked to order in our professional kitchen with quality ingredients and delivered on time, so you can enjoy your occasion without worry.', instagram: 'https://www.instagram.com/mohib_catering53', logo: '', hero: '', offer_text: 'Free delivery on orders above ₹1500 · Book 100+ guests and get a free dessert counter' };
 
 function parseThali(t) { try { const j = JSON.parse(t); if (j && Array.isArray(j.slots) && j.slots.length) return j.slots; } catch {} return null; }
 const thaliPrice = (slots, sel) => slots.reduce((s, sl, i) => s + sl.options[sel ? sel[i] : sl.default].price, 0);
@@ -119,6 +119,21 @@ async function saveImage(dataUrl) {
 }
 const delImage = async url => { const m = /^\/img\/([a-f0-9]+)$/.exec(url || ''); if (m) await q('DELETE FROM images WHERE id=?', [m[1]]); };
 
+const fmtDate = d => { const [y, mo, da] = d.split('-').map(Number), dt = new Date(Date.UTC(y, mo - 1, da)); return `${String(da).padStart(2, '0')}/${String(mo).padStart(2, '0')}/${String(y).slice(-2)} (${dt.toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' })})`; };
+const fillLine = (t, v) => String(t).split('\n').map(line => { const keys = [...line.matchAll(/\{(\w+)\}/g)].map(x => x[1]).filter(k => k in v);
+  if (keys.length && keys.every(k => String(v[k]) === '')) return null; return line.replace(/\{(\w+)\}/g, (x, k) => (k in v ? v[k] : x)); }).filter(l => l !== null).join('\n');
+function composeMessage(S, o) {
+  const T = k => (S[k] != null && String(S[k]).trim() !== '' ? S[k] : defaults[k]);
+  const items = o.lines.map((l, i) => l.parts
+    ? fillLine(T('msg_thali'), { no: i + 1, name: l.name, items: l.parts.map(p => `     • ${p.slot}: ${p.name}`).join('\n'), price: money(l.price), qty: l.qty, total: money(l.total) })
+    : fillLine(T('msg_item'), { no: i + 1, name: l.name, unit: l.kg ? ' (per kg)' : l.unit ? ' (' + l.unit + ')' : '', price: money(l.price), qty: l.qty, total: money(l.total),
+        line: l.kg ? `${l.qty} kg = *${money(l.total)}*` : `${money(l.price)} x ${l.qty} = *${money(l.total)}*` })).join('\n\n');
+  const v = { order_no: o.id, business: S.business_name, name: o.name, phone: o.phone, order_type: o.type, address: o.address || (o.type === 'Pickup' ? 'Not required (Pickup)' : 'See location below'),
+    location: o.map || '', required_date: o.date ? fmtDate(o.date) : '', items, subtotal: money(o.subtotal), cutlery: o.wantCutlery ? money(o.cutlery) : 'Not needed',
+    delivery: o.type === 'Delivery' ? (o.charges ? money(o.charges) : 'FREE') : '', total: money(o.total), notes: o.notes || '' };
+  return fillLine(T('msg_template'), v).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
 async function buildOrder(b) {
   const S = await getSettings();
   const name = str(b.name, 80), phone = str(b.phone, 15).replace(/\D/g, ''), address = str(b.address, 400);
@@ -138,17 +153,17 @@ async function buildOrder(b) {
     const it = await one('SELECT * FROM items WHERE id=?', [+c.id]); let qty = +c.qty;
     if (!it) throw new Error('An item in your cart no longer exists. Please remove it.');
     if (!it.available) throw new Error(`"${it.name}" is currently unavailable. Please remove it from the cart.`);
-    const slots = it.thali ? parseThali(it.thali) : null; let price = it.price, detail = '', kg = false;
+    const slots = it.thali ? parseThali(it.thali) : null; let price = it.price, detail = '', kg = false, parts = null;
     if (slots) {
       qty = Math.floor(qty); if (!(qty >= 1 && qty <= 99)) throw new Error('Invalid number of thalis');
       const sel = Array.isArray(c.sel) ? c.sel.map(Number) : [];
       if (sel.length !== slots.length || !sel.every((x, i) => Number.isInteger(x) && x >= 0 && x < slots[i].options.length)) throw new Error('Please choose your thali items again');
-      price = thaliPrice(slots, sel); detail = slots.map((sl, i) => `${sl.name}: ${sl.options[sel[i]].name}`).join(', ');
+      price = thaliPrice(slots, sel); detail = slots.map((sl, i) => `${sl.name}: ${sl.options[sel[i]].name}`).join(', '); parts = slots.map((sl, i) => ({ slot: sl.name, name: sl.options[sel[i]].name }));
     } else if (it.sell_by === 'kg') {
       kg = true; if (!(qty >= 0.5 && qty <= 500 && Math.abs(qty * 2 - Math.round(qty * 2)) < 1e-9)) throw new Error('Weight must be in steps of 0.5 kg');
     } else { qty = Math.floor(qty); if (!(qty >= 1 && qty <= 999)) throw new Error('Invalid quantity'); }
     const extra = kg && qty % 1 !== 0 ? Math.max(0, +S.half_kg_extra) || 0 : 0, lineTotal = price * qty + extra;
-    lines.push({ name: it.name, unit: slots ? 'per thali' : kg ? 'kg' : it.unit, price, qty, total: lineTotal, detail, kg }); subtotal += lineTotal;
+    lines.push({ name: it.name, unit: slots ? 'per thali' : kg ? 'kg' : it.unit, price, qty, total: lineTotal, detail, kg, parts }); subtotal += lineTotal;
   }
   const wantCutlery = b.cutlery === true || b.cutlery === 'yes', cutlery = wantCutlery ? Math.max(0, +S.cutlery_fee || 0) : 0;
   const freeAbove = +S.free_delivery_above || 0;
@@ -156,21 +171,7 @@ async function buildOrder(b) {
   const notes = str(b.notes, 500);
   const id = (await q('INSERT INTO orders (name,phone,address,type,event_date,notes,subtotal,charges,total,details,map,cutlery) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
     [name, phone, address, type, date, notes, subtotal, charges, total, JSON.stringify(lines), map, cutlery])).id;
-  const LINE = '--------------------------';
-  const fmtDate = d => { const [y, mo, da] = d.split('-').map(Number), dt = new Date(Date.UTC(y, mo - 1, da)); return `${String(da).padStart(2, '0')}/${String(mo).padStart(2, '0')}/${String(y).slice(-2)} (${dt.toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' })})`; };
-  let m = `*NEW ORDER #${id}*\n*${S.business_name}*\n${LINE}\n\n*CUSTOMER DETAILS*\n\n`;
-  m += `*Name:* ${name}\n\n*Phone:* ${phone}\n\n*Order Type:* ${type}\n\n`;
-  m += `*Address:* ${address || (type === 'Pickup' ? 'Not required (Pickup)' : 'See location below')}\n\n`;
-  if (map) m += `*Location:* ${map}\n\n`;
-  if (date) m += `*Required Date:* ${fmtDate(date)}\n\n`;
-  m += `${LINE}\n*ORDER ITEMS*\n\n`;
-  m += lines.map((l, i) => `${i + 1}. *${l.name}*${l.kg ? ' (per kg)' : l.unit ? ' (' + l.unit + ')' : ''}\n` + (l.detail ? `     ${l.detail}\n` : '') +
-    (l.kg ? `     ${l.qty} kg = *${money(l.total)}*` : `     ${money(l.price)} x ${l.qty} = *${money(l.total)}*`)).join('\n\n');
-  m += `\n\n${LINE}\n*Subtotal:* ${money(subtotal)}\n*Crockery/Cutlery:* ${wantCutlery ? money(cutlery) : 'Not needed'}\n`;
-  if (type === 'Delivery') m += `*Delivery Charge:* ${charges ? money(charges) : 'FREE'}\n`;
-  m += `*GRAND TOTAL: ${money(total)}*\n${LINE}\n`;
-  if (notes) m += `\n*Special Instructions:*\n${notes}\n`;
-  m += `\n_This is an estimated bill, and your order has not yet been confirmed. Please wait for the caterer to review and confirm your order and provide the final billing details. You will receive confirmation once the caterer approves your order._\n`;
+  const m = composeMessage(S, { id, name, phone, type, address, map, date, lines, subtotal, wantCutlery, cutlery, charges, total, notes });
   return { id, total, wa: `https://wa.me/${S.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(m)}` };
 }
 
@@ -208,6 +209,12 @@ async function api(req, res, url) {
   if (!isAdmin(req)) return send(res, 401, { error: 'Please log in' });
   if (p === '/api/admin/me') return send(res, 200, { ok: true });
   if (p === '/api/admin/logout') { sessions.delete(cookie(req).sid); return send(res, 200, { ok: true }, { 'Set-Cookie': 'sid=; Max-Age=0; Path=/' }); }
+  if (p === '/api/admin/preview' && m === 'POST') {
+    const b = await body(req), S = await getSettings(); for (const k of ['msg_template', 'msg_item', 'msg_thali']) if (typeof b[k] === 'string') S[k] = b[k].slice(0, 3000);
+    const lines = [{ name: 'Chicken Biryani', unit: 'per plate', price: 320, qty: 2, total: 640, kg: false, parts: null }, { name: 'Dum Biryani', unit: 'kg', price: 800, qty: 0.5, total: 425, kg: true, parts: null },
+      { name: 'Classic Veg Thali', unit: 'per thali', price: 255, qty: 2, total: 510, kg: false, parts: [{ slot: 'Starter', name: 'Paneer Tikka' }, { slot: 'Main Course', name: 'Dal Makhani' }, { slot: 'Rice', name: 'Jeera Rice' }] }];
+    return send(res, 200, { text: composeMessage(S, { id: 123, name: 'Sample Customer', phone: '9876543210', type: 'Delivery', address: 'Vijay Nagar, Indore', map: 'https://www.google.com/maps?q=22.719600,75.857700', date: '2026-12-21', lines, subtotal: 1575, wantCutlery: true, cutlery: 50, charges: 50, total: 1675, notes: 'Less spicy please' }) });
+  }
   if (p === '/api/admin/orders' && m === 'GET') return send(res, 200, await all('SELECT * FROM orders ORDER BY id DESC LIMIT 200'));
   let r;
   if ((r = /^\/api\/admin\/orders\/(\d+)$/.exec(p)) && m === 'PUT') { await q('UPDATE orders SET status=? WHERE id=?', [str((await body(req)).status, 20), +r[1]]); return send(res, 200, { ok: true }); }
@@ -218,7 +225,7 @@ async function api(req, res, url) {
       if (b[k + '_data']) { const u = await saveImage(b[k + '_data']); await delImage(cur[k]); await q('INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)', [k, u]); }
       else if (b['remove_' + k]) { await delImage(cur[k]); await q('INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)', [k, '']); }
     }
-    for (const k of Object.keys(defaults)) if (k in b && k !== 'logo' && k !== 'hero') await q('INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)', [k, str(b[k], 300)]);
+    for (const k of Object.keys(defaults)) if (k in b && k !== 'logo' && k !== 'hero') await q('INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)', [k, str(b[k], 3000)]);
     return send(res, 200, { ok: true });
   }
   if (p === '/api/admin/categories' && m === 'POST') {
